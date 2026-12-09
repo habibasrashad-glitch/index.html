@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0a1a26">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>TER-08 Tide Table · Tilt Control</title>
+<style>
+  :root{
+    --bg:#0a1a26; --bg2:#10283a; --line:#1f3d55; --ink:#e8f1f6; --mute:#8aa6ba;
+    --sea:#2ec4b6; --sea2:#1a8f86; --sand:#e9c98f; --warn:#f4a259; --bad:#e5625e; --ok:#7bd389;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0; height:100%; background:var(--bg); color:var(--ink);
+    font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+    -webkit-user-select:none; user-select:none; overscroll-behavior:none}
+  body{display:flex; justify-content:center}
+  main{width:100%; max-width:480px; padding:calc(10px + env(safe-area-inset-top)) 14px calc(16px + env(safe-area-inset-bottom));
+    display:flex; flex-direction:column; gap:10px}
+  header{display:flex; align-items:center; justify-content:space-between; gap:8px}
+  h1{font-size:17px; margin:0; letter-spacing:.3px}
+  h1 small{display:block; font-size:12px; color:var(--mute); font-weight:500; letter-spacing:0}
+  .pill{font-size:12px; padding:5px 10px; border-radius:999px; border:1px solid var(--line); color:var(--mute); white-space:nowrap}
+  .pill.on{color:var(--bg); background:var(--sea); border-color:var(--sea)}
+  .pill.demo{color:var(--bg); background:var(--sand); border-color:var(--sand)}
+  .card{background:var(--bg2); border:1px solid var(--line); border-radius:14px; padding:10px 12px}
+  .status{display:flex; align-items:center; gap:10px}
+  .lock{flex:none; font-size:11px; font-weight:700; letter-spacing:.6px; padding:4px 8px; border-radius:6px;
+    background:#2a3f50; color:var(--mute)}
+  .lock.open{background:var(--sea); color:var(--bg)}
+  #gameTxt{font-size:14px}
+  canvas{width:100%; display:block; border-radius:14px; background:radial-gradient(ellipse at 50% 30%,#163650,#0c2131 75%);
+    border:1px solid var(--line); touch-action:none}
+  .read{display:flex; justify-content:space-around; font-variant-numeric:tabular-nums; color:var(--mute); font-size:13px}
+  .read b{color:var(--ink); font-size:16px}
+  .hint{font-size:12px; color:var(--mute); text-align:center; margin-top:-4px}
+  .pad{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; width:min(72%,250px); margin:0 auto; touch-action:none}
+  .pad button{aspect-ratio:1; border-radius:18px; border:1px solid var(--line); background:#14324a; color:var(--ink);
+    font-size:13px; font-weight:700; letter-spacing:.5px; display:flex; flex-direction:column; align-items:center;
+    justify-content:center; gap:2px; touch-action:none; transition:transform .06s, background .1s}
+  .pad button svg{width:44%; height:44%}
+  .pad button.held{background:var(--sea); color:var(--bg); transform:scale(.95)}
+  .pad.locked button.arrow{opacity:.35}
+  .pad .level{background:#0f2638; font-size:12px; color:var(--mute)}
+  .pad .level.held{background:var(--sand); color:var(--bg)}
+  .row{display:flex; gap:8px}
+  .btn{flex:1; padding:12px 10px; border-radius:12px; border:1px solid var(--line); background:#14324a; color:var(--ink);
+    font:inherit; font-weight:600}
+  .btn.primary{background:var(--sea); color:var(--bg); border-color:var(--sea)}
+  .btn.sand{background:var(--sand); color:var(--bg); border-color:var(--sand)}
+  .btn:disabled{opacity:.45}
+  #demoBox{display:none}
+  .note{font-size:12.5px; color:var(--warn)}
+  details{font-size:13px; color:var(--mute)}
+  details summary{cursor:pointer; color:var(--ink); padding:4px 0}
+  details ol{padding-left:18px; margin:6px 0}
+  #log{font:11px/1.35 ui-monospace,Menlo,Consolas,monospace; max-height:120px; overflow:auto; white-space:pre-wrap;
+    background:#07141e; border-radius:8px; padding:6px; margin-top:6px; -webkit-user-select:text; user-select:text}
+  #toast{position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom)); transform:translateX(-50%) translateY(20px);
+    background:#22394b; color:var(--ink); padding:10px 14px; border-radius:10px; font-size:13px; opacity:0;
+    transition:all .25s; pointer-events:none; max-width:90%; text-align:center}
+  #toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+  #win{position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(5,15,22,.8); z-index:5}
+  #win div{background:var(--bg2); border:2px solid var(--sea); border-radius:18px; padding:26px 22px; text-align:center; max-width:300px}
+  #win h2{margin:0 0 6px; color:var(--sea); font-size:24px}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>TER-08 · Tide Table<small>Tilt control</small></h1>
+    <span id="conn" class="pill">Not connected</span>
+  </header>
+
+  <div class="card status">
+    <span id="lock" class="lock">LOCKED</span>
+    <span id="gameTxt">Connect to the table, or try the demo.</span>
+  </div>
+
+  <canvas id="view" width="900" height="560"></canvas>
+  <div class="read">
+    <span>East–West <b id="rEW">0.0°</b></span>
+    <span>North–South <b id="rNS">0.0°</b></span>
+  </div>
+  <div class="hint">Hold an arrow: that side of the table goes down and the ball rolls that way.</div>
+
+  <div id="pad" class="pad locked">
+    <span></span>
+    <button class="arrow" data-d="N" aria-label="North"><svg viewBox="0 0 24 24"><path d="M12 4l8 10h-5v6H9v-6H4z" fill="currentColor"/></svg>N</button>
+    <span></span>
+    <button class="arrow" data-d="W" aria-label="West"><svg viewBox="0 0 24 24"><path d="M4 12l10-8v5h6v6h-6v5z" fill="currentColor"/></svg>W</button>
+    <button class="level" id="levelBtn" aria-label="Level">LEVEL</button>
+    <button class="arrow" data-d="E" aria-label="East"><svg viewBox="0 0 24 24"><path d="M20 12l-10 8v-5H4V9h6V4z" fill="currentColor"/></svg>E</button>
+    <span></span>
+    <button class="arrow" data-d="S" aria-label="South"><svg viewBox="0 0 24 24"><path d="M12 20l-8-10h5V4h6v6h5z" fill="currentColor"/></svg>S</button>
+    <span></span>
+  </div>
+
+  <div class="row">
+    <button id="connectBtn" class="btn primary">Connect to table</button>
+    <button id="demoBtn" class="btn">Demo (no table)</button>
+  </div>
+  <div id="btNote" class="note" style="display:none"></div>
+
+  <div id="demoBox" class="card">
+    <div style="font-size:13px; color:var(--mute); margin-bottom:8px">Demo: the tide is running. Pretend the players found the beams:</div>
+    <div class="row">
+      <button id="beamsBtn" class="btn sand">All 4 beams ON</button>
+      <button id="resetBtn" class="btn">Restart demo</button>
+    </div>
+  </div>
+
+  <details>
+    <summary>How to connect</summary>
+    <ol>
+      <li>Power the table (ESP32 running the v5 sketch). It appears as <b>TER-08 Tide</b>.</li>
+      <li>Turn on Bluetooth and Location on the phone.</li>
+      <li>Android: open this page in <b>Chrome</b>. iPhone: open it in the free <b>Bluefy</b> browser app (Safari has no Web Bluetooth).</li>
+      <li>Tap <b>Connect to table</b> and pick <b>TER-08 Tide</b> from the list.</li>
+      <li>The arrows unlock when all 4 beams are ON and the table is level again.</li>
+    </ol>
+    The page must be opened from an <b>https://</b> address for Bluetooth to work.
+    <div id="log"></div>
+  </details>
+</main>
+<div id="toast"></div>
+<div id="win"><div><h2>Ball in!</h2><div>The drawer opens and the key is released.</div><br><button class="btn primary" id="winOk">OK</button></div></div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- constants (match the ESP32 sketch)
+const NUS = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+const NUS_RX = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";   // phone -> ESP32
+const NUS_TX = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";   // ESP32 -> phone
+const MAN_MAX_DEG = 5.0, MAN_RATE = 2.5, MAN_ACCEL = 10.0;
+const B = 150, A = 100;                                   // plate half sizes, mm
+const GAME_TXT = [
+  "Game complete. Waiting for reset (all switches off).",
+  "Tide running. Find the 4 beams to stop it.",
+  "Tide stopping. The table is returning to level.",
+  "The table is yours: tilt it to roll the ball into the pocket.",
+  "Game paused by the operator.",
+  "Waiting for the code on the control panel."
+];
+
+// ---------------------------------------------------------------- state
+const S = { mode: "none", unlocked: false, game: -1, ew: 0, ns: 0 };
+const $ = id => document.getElementById(id);
+function log(t){ const l=$("log"); l.textContent += t + "\n"; if (l.textContent.length > 6000) l.textContent = l.textContent.slice(-4000); l.scrollTop = l.scrollHeight; }
+let toastT; function toast(t){ const e=$("toast"); e.textContent=t; e.classList.add("show"); clearTimeout(toastT); toastT=setTimeout(()=>e.classList.remove("show"),2200); }
+
+function setGame(n){ S.game=n; $("gameTxt").textContent = GAME_TXT[n] ?? "…"; }
+function setUnlocked(u){
+  S.unlocked=u; $("lock").textContent = u ? "UNLOCKED" : "LOCKED";
+  $("lock").classList.toggle("open",u); $("pad").classList.toggle("locked",!u);
+}
+function setConn(text, cls){ const c=$("conn"); c.textContent=text; c.className="pill" + (cls ? " "+cls : ""); }
+
+// ---------------------------------------------------------------- arrows (multi-touch, keyboard)
+const held = { N:new Set(), S:new Set(), E:new Set(), W:new Set() };
+function dirString(){
+  const n=held.N.size>0, s=held.S.size>0, e=held.E.size>0, w=held.W.size>0;
+  return (n&&!s?"N":"") + (s&&!n?"S":"") + (e&&!w?"E":"") + (w&&!e?"W":"");
+}
+function dirVec(){ const d=dirString(); return [ (d.includes("E")?1:0)-(d.includes("W")?1:0), (d.includes("N")?1:0)-(d.includes("S")?1:0) ]; }
+let lockToastShown = 0;
+document.querySelectorAll(".pad .arrow").forEach(btn => {
+  const d = btn.dataset.d;
+  const down = e => { e.preventDefault(); try{ btn.setPointerCapture(e.pointerId); }catch(_){}
+    held[d].add(e.pointerId); btn.classList.add("held"); if (navigator.vibrate) navigator.vibrate(12);
+    if (!S.unlocked && S.mode !== "none" && Date.now()-lockToastShown > 2500){ lockToastShown=Date.now(); toast("Locked: the arrows work once all 4 beams are ON and the table is level."); }
+    if (S.mode==="ble") sendNow(); };
+  const up = e => { held[d].delete(e.pointerId); if (!held[d].size) btn.classList.remove("held"); if (S.mode==="ble") sendNow(); };
+  btn.addEventListener("pointerdown", down);
+  ["pointerup","pointercancel","lostpointercapture"].forEach(ev => btn.addEventListener(ev, up));
+});
+document.addEventListener("contextmenu", e => e.preventDefault());
+const KEYS = { ArrowUp:"N", ArrowDown:"S", ArrowRight:"E", ArrowLeft:"W" };
+document.addEventListener("keydown", e => { const d=KEYS[e.key]; if (!d || e.repeat) return; held[d].add("k"); document.querySelector(`[data-d="${d}"]`).classList.add("held"); if (S.mode==="ble") sendNow(); e.preventDefault(); });
+document.addEventListener("keyup",   e => { const d=KEYS[e.key]; if (!d) return; held[d].delete("k"); if (!held[d].size) document.querySelector(`[data-d="${d}"]`).classList.remove("held"); if (S.mode==="ble") sendNow(); });
+
+const lvl = $("levelBtn");
+lvl.addEventListener("pointerdown", e => { e.preventDefault(); lvl.classList.add("held"); if (navigator.vibrate) navigator.vibrate(12);
+  if (S.mode==="ble") queue("L"); else if (S.mode==="demo") sim.levelReq = true; });
+["pointerup","pointercancel","pointerleave"].forEach(ev => lvl.addEventListener(ev, () => lvl.classList.remove("held")));
+
+// ---------------------------------------------------------------- Bluetooth (Web Bluetooth, Nordic UART)
+let device=null, rxChar=null, txChar=null, q=[], writing=false, lastSent="X", inBuf="";
+const enc = new TextEncoder(), dec = new TextDecoder();
+
+function btNote(){
+  if (!navigator.bluetooth){
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    $("btNote").style.display="block";
+    $("btNote").textContent = ios ? "This browser has no Bluetooth access. On iPhone, open this page in the free Bluefy app. The demo works here."
+      : (!window.isSecureContext ? "Bluetooth needs this page to be opened from an https:// address. The demo works here."
+      : "This browser has no Bluetooth access. Use Chrome on Android (or Bluefy on iPhone). The demo works here.");
+    return false;
+  }
+  return true;
+}
+
+function queue(line){
+  // keep only the newest arrow state in the queue; L and ? always go
+  if (/^[NSEWX]+$/.test(line)){ const i = q.findIndex(l => /^[NSEWX]+$/.test(l)); if (i>=0) q[i]=line; else q.push(line); }
+  else q.push(line);
+  pump();
+}
+async function pump(){
+  if (writing || !q.length || !rxChar) return;
+  writing = true; const line = q.shift();
+  try {
+    const data = enc.encode(line + "\n");
+    if (rxChar.writeValueWithoutResponse) await rxChar.writeValueWithoutResponse(data); else await rxChar.writeValue(data);
+  } catch(err){ log("write failed: " + err.message); }
+  writing = false; pump();
+}
+function sendNow(){ const d=dirString(); const line = d || "X"; queue(line); lastSent=line; }
+setInterval(() => {                                       // heartbeat: the ESP32 releases the arrows if it hears nothing for 0.4 s
+  if (S.mode!=="ble" || !rxChar) return;
+  const d = dirString();
+  if (d) { queue(d); lastSent=d; } else if (lastSent!=="X") { queue("X"); lastSent="X"; }
+}, 100);
+
+function onLine(l){
+  l = l.trim(); if (!l) return;
+  const p = l.split(",");
+  if (p[0]==="A" && p.length>=3){ S.ew=parseFloat(p[1])||0; S.ns=parseFloat(p[2])||0; }
+  else if (p[0]==="M") setUnlocked(p[1]==="1");
+  else if (p[0]==="G") setGame(parseInt(p[1],10));
+  else if (p[0]==="B") showWin();
+  if (p[0]!=="A") log("< " + l);
+}
+
+let wakeLock=null;
+async function keepAwake(){ try{ if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); }catch(_){} }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState==="visible" && S.mode==="ble") keepAwake(); });
+
+async function connect(){
+  if (!btNote()) return;
+  try {
+    if (!device){
+      device = await navigator.bluetooth.requestDevice({ filters:[{services:[NUS]},{namePrefix:"TER-08"}], optionalServices:[NUS] });
+      device.addEventListener("gattserverdisconnected", onDisconnected);
+    }
+    stopDemo();
+    setConn("Connecting…");
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(NUS);
+    rxChar = await svc.getCharacteristic(NUS_RX);
+    txChar = await svc.getCharacteristic(NUS_TX);
+    await txChar.startNotifications();
+    txChar.addEventListener("characteristicvaluechanged", e => {
+      inBuf += dec.decode(e.target.value);
+      let i; while ((i = inBuf.indexOf("\n")) >= 0){ onLine(inBuf.slice(0,i)); inBuf = inBuf.slice(i+1); }
+    });
+    S.mode = "ble"; setConn("Connected", "on"); log("connected to " + (device.name||"table"));
+    $("connectBtn").textContent = "Disconnect";
+    queue("?"); keepAwake();
+  } catch(err){
+    log("connect: " + err.message);
+    if (err.name !== "NotFoundError") toast("Could not connect: " + err.message);
+    setConn(device ? "Disconnected" : "Not connected");
+    if (device) $("connectBtn").textContent = "Reconnect";
+  }
+}
+function onDisconnected(){
+  rxChar = txChar = null; q = []; writing=false;
+  if (S.mode==="ble"){ S.mode="none"; setConn("Disconnected"); setUnlocked(false); $("gameTxt").textContent="Connection lost. Tap Reconnect."; }
+  $("connectBtn").textContent = "Reconnect"; log("disconnected");
+}
+$("connectBtn").addEventListener("click", () => {
+  if (S.mode==="ble" && device && device.gatt.connected){ device.gatt.disconnect(); return; }
+  connect();
+});
+
+// ---------------------------------------------------------------- demo (simulated table, same tilt rules as the ESP32)
+const sim = { t:0, ang:[0,0], rate:[0,0], levelReq:false, tideE:0, tideTarget:0, glide:null,
+  ball:{x:-95,y:-55,vx:0,vy:0,r:9,fall:0}, pocket:{x:112,y:58,r:13} };
+function smooth(x){ x=Math.min(1,Math.max(0,x)); return x*x*x*(10+x*(-15+6*x)); }
+function startDemo(){
+  S.mode="demo"; setConn("Demo","demo"); $("demoBox").style.display="block"; $("demoBtn").textContent="Stop demo";
+  Object.assign(sim, { t:0, ang:[0,0], rate:[0,0], levelReq:false, tideE:0, tideTarget:1, glide:null });
+  Object.assign(sim.ball, { x:-95, y:-55, vx:0, vy:0, fall:0 });
+  setGame(1); setUnlocked(false); $("beamsBtn").disabled=false;
+}
+function stopDemo(){ if (S.mode!=="demo") return; S.mode="none"; setConn("Not connected"); $("demoBox").style.display="none";
+  $("demoBtn").textContent="Demo (no table)"; setUnlocked(false); S.ew=S.ns=0; $("gameTxt").textContent="Connect to the table, or try the demo."; }
+$("demoBtn").addEventListener("click", () => {
+  if (S.mode==="demo") stopDemo();
+  else { if (S.mode==="ble" && device) device.gatt.disconnect(); startDemo(); }
+});
+$("beamsBtn").addEventListener("click", () => { if (S.game===1){ setGame(2); sim.tideTarget=0; $("beamsBtn").disabled=true; toast("3 beeps: all 4 beams ON. The tide stops."); } });
+$("resetBtn").addEventListener("click", startDemo);
+
+function simStep(dt){
+  sim.t += dt;
+  // tide envelope (fades in 3 s, out 5 s like TIDE_STOP_S)
+  const k = sim.tideTarget > sim.tideE ? dt/3 : dt/5;
+  sim.tideE += Math.max(-k, Math.min(k, sim.tideTarget - sim.tideE));
+  const w = 2*Math.PI/10;
+  const tideEW = -6.75*Math.sin(w*sim.t)*smooth(sim.tideE);
+  const tideNS = 10.1*Math.cos(w*sim.t)*smooth(sim.tideE);
+  if (S.game===2 && sim.tideE<=0){ setGame(3); setUnlocked(true); sim.ang=[0,0]; sim.rate=[0,0]; toast("Unlocked: tilt the table!"); }
+
+  // manual tilt (identical rules to manualTargets() in the sketch)
+  if (S.unlocked){
+    const dir = dirVec();
+    if (dir[0]||dir[1]) sim.levelReq=false;
+    for (let a=0;a<2;a++){
+      let want = 0;
+      if (dir[a]) want = dir[a]*MAN_RATE;
+      else if (sim.levelReq) want = Math.max(-MAN_RATE, Math.min(MAN_RATE, -2*sim.ang[a]));
+      const room = want>=0 ? MAN_MAX_DEG - sim.ang[a] : MAN_MAX_DEG + sim.ang[a];
+      const vMax = Math.sqrt(2*MAN_ACCEL*Math.max(room,0));
+      want = Math.max(-vMax, Math.min(vMax, want));
+      const dv = MAN_ACCEL*dt;
+      sim.rate[a] += Math.max(-dv, Math.min(dv, want - sim.rate[a]));
+      sim.ang[a] += sim.rate[a]*dt;
+      if (Math.abs(sim.ang[a])>=MAN_MAX_DEG){ sim.ang[a]=Math.sign(sim.ang[a])*MAN_MAX_DEG; if (sim.ang[a]*sim.rate[a]>0) sim.rate[a]=0; }
+      if (sim.levelReq && Math.abs(sim.ang[a])<0.02 && Math.abs(sim.rate[a])<0.05){ sim.ang[a]=0; sim.rate[a]=0; }
+    }
+  } else if (sim.glide){                                   // after the ball drops: glide back to level over 4 s
+    const g = sim.glide; g.t += dt; const s = smooth(g.t/4);
+    sim.ang = [g.from[0]*(1-s), g.from[1]*(1-s)];
+    if (g.t>=4) sim.glide=null;
+  }
+  S.ew = tideEW + sim.ang[0];
+  S.ns = tideNS + sim.ang[1];
+
+  // ball: rolling sphere, a = 5/7 g sin(tilt)
+  const b = sim.ball;
+  if (b.fall>0){ b.fall += dt; return; }
+  const g = 9810*5/7, rad = Math.PI/180;
+  b.vx += g*Math.sin(S.ew*rad)*dt; b.vy += g*Math.sin(S.ns*rad)*dt;
+  const damp = Math.exp(-0.5*dt); b.vx*=damp; b.vy*=damp;
+  b.x += b.vx*dt; b.y += b.vy*dt;
+  const xm=B-b.r, ym=A-b.r;
+  if (b.x> xm){ b.x= xm; b.vx*=-0.35; } if (b.x<-xm){ b.x=-xm; b.vx*=-0.35; }
+  if (b.y> ym){ b.y= ym; b.vy*=-0.35; } if (b.y<-ym){ b.y=-ym; b.vy*=-0.35; }
+  const p = sim.pocket;
+  if (S.game===3 && Math.hypot(b.x-p.x, b.y-p.y) < p.r-2){
+    b.fall = 0.001; b.x=p.x; b.y=p.y; b.vx=b.vy=0;
+    setGame(0); setUnlocked(false); sim.glide = { t:0, from:[sim.ang[0], sim.ang[1]] }; sim.levelReq=false;
+    if (navigator.vibrate) navigator.vibrate([60,40,200]);
+    showWin();
+  }
+}
+function showWin(){ $("win").style.display="flex"; }
+$("winOk").addEventListener("click", () => $("win").style.display="none");
+
+// ---------------------------------------------------------------- drawing
+const cv = $("view"), cx = cv.getContext("2d");
+function fit(){ const r = cv.getBoundingClientRect(); const dpr = Math.min(2, window.devicePixelRatio||1);
+  cv.width = Math.round(r.width*dpr); cv.height = Math.round(r.width*0.62*dpr); cv.style.height = (r.width*0.62)+"px"; }
+window.addEventListener("resize", fit); fit();
+
+function draw(){
+  const W=cv.width, H=cv.height, s=W/420, ZEX=2.2, rad=Math.PI/180;
+  const ox=W/2, oy=H*0.56;
+  // plate height at (x,y): east side down for +ew, north side down for +ns
+  const hz = (x,y) => -x*Math.tan(S.ew*rad) - y*Math.tan(S.ns*rad);
+  const P = (x,y,z) => [ox + x*s + y*s*0.18, oy - y*s*0.52 - z*s*ZEX];
+  cx.clearRect(0,0,W,H);
+
+  const C = [[-B,-A],[-B,A],[B,A],[B,-A]];               // corners 1..4
+  const top = 62;
+  // cables + pulleys
+  cx.lineWidth = 1.4*s; cx.strokeStyle="#5f7f96";
+  C.forEach(([x,y]) => { const a=P(x,y,top), c=P(x,y,hz(x,y)); cx.beginPath(); cx.moveTo(a[0],a[1]); cx.lineTo(c[0],c[1]); cx.stroke();
+    cx.fillStyle="#2b4a61"; cx.beginPath(); cx.arc(a[0],a[1],5*s,0,7); cx.fill(); });
+  // shadow
+  cx.fillStyle="rgba(0,0,0,.25)"; cx.beginPath();
+  C.forEach(([x,y],i) => { const p=P(x*1.02,y*1.02,-28); i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]); }); cx.fill();
+  // plate (thickness)
+  const pts = C.map(([x,y]) => P(x,y,hz(x,y)));
+  const ptsB = C.map(([x,y]) => P(x,y,hz(x,y)-6));
+  cx.fillStyle="#9c7b4e";
+  for (const [i,j] of [[0,3],[3,2]]){ cx.beginPath(); cx.moveTo(...pts[i]); cx.lineTo(...pts[j]); cx.lineTo(...ptsB[j]); cx.lineTo(...ptsB[i]); cx.closePath(); cx.fill(); }
+  // top face, shaded by how much it faces the viewer
+  const shade = Math.max(-1, Math.min(1, (-S.ns*0.6 + S.ew*0.25)/8));
+  const L = 62 + shade*8;
+  cx.fillStyle = `hsl(36,55%,${L}%)`;
+  cx.beginPath(); pts.forEach((p,i)=> i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1])); cx.closePath(); cx.fill();
+  // grid
+  cx.strokeStyle="rgba(90,60,20,.22)"; cx.lineWidth=1*s;
+  for (let x=-B+50; x<B; x+=50){ cx.beginPath(); cx.moveTo(...P(x,-A,hz(x,-A))); cx.lineTo(...P(x,A,hz(x,A))); cx.stroke(); }
+  for (let y=-A+50; y<A; y+=50){ cx.beginPath(); cx.moveTo(...P(-B,y,hz(-B,y))); cx.lineTo(...P(B,y,hz(B,y))); cx.stroke(); }
+  cx.strokeStyle="#6e5332"; cx.lineWidth=2*s; cx.beginPath(); pts.forEach((p,i)=> i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1])); cx.closePath(); cx.stroke();
+
+  // pocket + ball (demo only: the real pocket position is on your table)
+  if (S.mode==="demo"){
+    const p = sim.pocket, pp = P(p.x,p.y,hz(p.x,p.y));
+    cx.fillStyle="#2a1d10"; cx.beginPath(); cx.ellipse(pp[0],pp[1],p.r*s,p.r*s*0.55,0,0,7); cx.fill();
+    if (S.game!==3 && S.game!==0){ cx.strokeStyle="#c94f4f"; cx.lineWidth=2*s; const r=p.r*s*0.6;
+      cx.beginPath(); cx.moveTo(pp[0]-r,pp[1]-r*0.5); cx.lineTo(pp[0]+r,pp[1]+r*0.5); cx.moveTo(pp[0]+r,pp[1]-r*0.5); cx.lineTo(pp[0]-r,pp[1]+r*0.5); cx.stroke(); }
+    const b = sim.ball;
+    if (b.fall < 0.6){
+      const sc = b.fall>0 ? Math.max(0, 1-b.fall/0.6) : 1;
+      const z = hz(b.x,b.y), bp = P(b.x,b.y,z), r=b.r*s*1.15*sc;
+      cx.fillStyle="rgba(60,35,10,.35)"; cx.beginPath(); cx.ellipse(bp[0]+2*s,bp[1]+1*s,r,r*0.5,0,0,7); cx.fill();
+      const by = bp[1]-r*0.9;
+      const gr = cx.createRadialGradient(bp[0]-r*0.35,by-r*0.35,r*0.1,bp[0],by,r);
+      gr.addColorStop(0,"#ffffff"); gr.addColorStop(1,"#9fb3c2");
+      cx.fillStyle=gr; cx.beginPath(); cx.arc(bp[0],by,r,0,7); cx.fill();
+    }
+  }
+  // compass + corner numbers
+  cx.font = `700 ${15*s}px system-ui,sans-serif`; cx.textAlign="center"; cx.textBaseline="middle";
+  const lab = (t,x,y,col) => { const p=P(x,y,hz(x,y)); cx.fillStyle=col; cx.fillText(t,p[0],p[1]); };
+  lab("N",0,A+40,"#2ec4b6"); lab("S",0,-A-52,"#2ec4b6"); lab("E",B+20,0,"#2ec4b6"); lab("W",-B-20,0,"#2ec4b6");
+  cx.font = `600 ${11*s}px system-ui,sans-serif`;
+  C.forEach(([x,y],i) => lab(String(i+1), x*1.1, y*1.16, "#8aa6ba"));
+}
+
+// ---------------------------------------------------------------- main loop
+let last = performance.now();
+function frame(now){
+  let dt = Math.min(0.05,(now-last)/1000); last = now;
+  if (S.mode==="demo"){ while (dt>0){ const h=Math.min(dt,1/120); simStep(h); dt-=h; } }
+  $("rEW").textContent = (S.ew>=0?"+":"") + S.ew.toFixed(1) + "°";
+  $("rNS").textContent = (S.ns>=0?"+":"") + S.ns.toFixed(1) + "°";
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+btNote();
+</script>
+</body>
+</html>
